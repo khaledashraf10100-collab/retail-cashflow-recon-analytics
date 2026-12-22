@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retail Cash Flow & Reconciliation Executive Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    :root {
+      --navy-900: #0b2d5c;
+      --navy-700: #164b91;
+      --blue-600: #1d63ed;
+      --blue-400: #60a5fa;
+      --blue-100: #dbeafe;
+      --green-700: #15803d;
+      --green-100: #dcfce7;
+      --amber-700: #b45309;
+      --red-700: #b91c1c;
+      --bg: #eef2f7;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", Tahoma, sans-serif; }
+    body { display: flex; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* Sidebar */
+    aside {
+      width: 248px; background: var(--card); border-right: 1px solid var(--border);
+      padding: 20px 14px; display: flex; flex-direction: column; gap: 16px; flex-shrink: 0;
+      position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .brand-logo {
+      width: 42px; height: 42px; border-radius: 10px; background: var(--navy-900);
+      color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 16px;
+    }
+    .brand-title { font-size: 16px; font-weight: 800; color: var(--navy-900); line-height: 1.15; }
+    .brand-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .nav { display: flex; flex-direction: column; gap: 4px; }
+    .nav a {
+      text-decoration: none; color: var(--text); font-size: 13.5px; font-weight: 600;
+      padding: 10px 12px; border-radius: 8px; display: flex; align-items: center; gap: 10px;
+    }
+    .nav a.active, .nav a:hover { background: var(--blue-100); color: var(--navy-900); }
+    .side-section { margin-top: auto; border-top: 1px solid var(--border); padding-top: 14px; }
+    .side-section h4 { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.6px; margin-bottom: 10px; }
+    .stack-row { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; padding: 6px 8px; border-radius: 7px; background: #f8fafc; margin-bottom: 6px; border: 1px solid #e2e8f0; }
+    .stack-row span:last-child { color: var(--muted); font-size: 11px; }
+
+    /* Main */
+    main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    header {
+      background: linear-gradient(90deg, var(--navy-900), var(--navy-700));
+      color: #fff; padding: 18px 26px; display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    }
+    header h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.2px; }
+    header p { font-size: 12.5px; opacity: 0.9; margin-top: 3px; }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .period-box, .btn {
+      border-radius: 8px; font-size: 12.5px; font-weight: 600; padding: 8px 13px; border: 1px solid rgba(255,255,255,0.28);
+    }
+    .period-box { background: rgba(255,255,255,0.14); color: #fff; }
+    .btn { background: #fff; color: var(--navy-900); cursor: pointer; border: none; }
+    .btn:hover { background: var(--blue-100); }
+
+    .wrap { padding: 18px 26px 28px; display: flex; flex-direction: column; gap: 16px; }
+    .notice {
+      background: #fff; border-left: 4px solid var(--blue-600); border-radius: 8px;
+      padding: 10px 14px; font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 12px;
+    }
+    .notice strong { color: var(--navy-900); }
+
+    /* KPIs */
+    .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 16px; position: relative; overflow: hidden;
+    }
+    .kpi::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: var(--blue-600); }
+    .kpi .lbl { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .kpi .val { font-size: 21px; font-weight: 800; color: var(--navy-900); margin: 6px 0 4px; }
+    .kpi .delta { font-size: 11.5px; font-weight: 700; color: var(--green-700); }
+    .kpi .delta.warn { color: var(--amber-700); }
+    .kpi .delta.bad { color: var(--red-700); }
+
+    /* Layout Grid */
+    .board { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+    .col, .row-2, .row-3, .card { min-width: 0; position: relative; z-index: 1; }
+    .col { display: flex; flex-direction: column; gap: 16px; }
+    .row-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+    .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 15px 16px; box-shadow: 0 1px 2px rgba(15,23,42,0.04);
+    }
+    .card canvas { width: 100% !important; max-height: 240px; display: block; }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .card-hd h3 { font-size: 14.5px; font-weight: 800; color: var(--navy-900); }
+    .tag { font-size: 11px; background: #f1f5f9; color: var(--muted); padding: 3px 8px; border-radius: 999px; font-weight: 600; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 8px 9px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; color: var(--navy-900); font-weight: 700; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .pill-ok { background: var(--green-100); color: var(--green-700); padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 11px; }
+    .pill-warn { background: #fef3c7; color: var(--amber-700); padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 11px; }
+    .pill-bad { background: #fee2e2; color: var(--red-700); padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 11px; }
+
+    .insight-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    .insight-list li {
+      font-size: 12.5px; line-height: 1.45; padding: 9px 10px; border-radius: 8px;
+      background: #f8fafc; border: 1px solid #e2e8f0;
+    }
+    .insight-list li strong { color: var(--navy-900); display: block; margin-bottom: 2px; }
+
+    @media (max-width: 1120px) {
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+      .board, .row-2, .row-3 { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; }
+    }
+    @media print {
+      aside, .btn { display: none !important; }
+      body { background: #fff; }
+      .wrap { padding: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <div class="brand-logo">CF</div>
+      <div>
+        <div class="brand-title">Cash Flow & Recon</div>
+        <div class="brand-sub">Executive Analytics</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <a class="active" href="#top">Dashboard</a>
+      <a href="#aging-sec">AP/AR Aging</a>
+      <a href="#recon-sec">Bank Recon</a>
+      <a href="#entities-sec">Entities Audit</a>
+      <a href="#notes-sec">Insights & Actions</a>
+    </nav>
+    <div class="side-section">
+      <h4>Tools & Stack</h4>
+      <div class="stack-row"><span>Python</span><span>ETL & Recon</span></div>
+      <div class="stack-row"><span>SQL</span><span>KPI Queries</span></div>
+      <div class="stack-row"><span>CSV Data</span><span>AP/AR & Bank</span></div>
+      <div class="stack-row"><span>Chart.js</span><span>Executive UI</span></div>
+    </div>
+  </aside>
+
+  <main id="top">
+    <header>
+      <div>
+        <h1>Retail Cash Flow & Bank Reconciliation Dashboard</h1>
+        <p>Open AP/AR aging buckets, ±3-day bank statement matching, and entity variance audit</p>
+      </div>
+      <div class="header-actions">
+        <div class="period-box" id="asOfLabel">As of: Oct 15, 2026 (BRL)</div>
+        <button class="btn" onclick="window.print()">Export PDF / Print</button>
+      </div>
+    </header>
+
+    <div class="wrap">
+      <div class="notice">
+        <div id="dataSourceNote"><strong>Data Mode:</strong> Loaded fallback demo metrics. Run local HTTP server to auto-read <code>data/invoices_ap_ar.csv</code> &amp; <code>data/reconciliation_output.csv</code>.</div>
+        <div><strong>Currency:</strong> BRL (R$)</div>
+      </div>
+
+      <section class="kpis">
+        <div class="kpi"><div class="lbl">Open AP (Payables)</div><div class="val" id="kpiAp">R$ 148,759</div><div class="delta bad">Cash outflow exposure</div></div>
+        <div class="kpi"><div class="lbl">Open AR (Receivables)</div><div class="val" id="kpiAr">R$ 76,522</div><div class="delta">Expected inflow</div></div>
+        <div class="kpi"><div class="lbl">Match Rate</div><div class="val" id="kpiMatchRate">68.3%</div><div class="delta" id="kpiMatchSub">82 of 120 invoices</div></div>
+        <div class="kpi"><div class="lbl">Unmatched Items</div><div class="val" id="kpiUnmatched">30</div><div class="delta warn">Pending bank match</div></div>
+        <div class="kpi"><div class="lbl">Amount Mismatch</div><div class="val" id="kpiMismatch">8</div><div class="delta bad">Diff &gt; R$ 1.00</div></div>
+      </section>
+
+      <section class="board">
+        <div class="col">
+          <div class="row-2" id="aging-sec">
+            <div class="card">
+              <div class="card-hd"><h3>Open AP vs AR by Aging Bucket</h3><span class="tag">BRL</span></div>
+              <canvas id="agingChart"></canvas>
+            </div>
+            <div class="card" id="recon-sec">
+              <div class="card-hd"><h3>Reconciliation Status Breakdown</h3><span class="tag">Count</span></div>
+              <canvas id="statusChart"></canvas>
+            </div>
+          </div>
+
+          <div class="row-3">
+            <div class="card">
+              <div class="card-hd"><h3>Net Working Capital Gap</h3><span class="tag">Open</span></div>
+              <canvas id="gapChart"></canvas>
+            </div>
+            <div class="card">
+              <div class="card-hd"><h3>Variance by Status</h3><span class="tag">BRL</span></div>
+              <canvas id="varChart"></canvas>
+            </div>
+            <div class="card">
+              <div class="card-hd"><h3>Paid vs Open Split</h3><span class="tag">Invoices</span></div>
+              <canvas id="paidChart"></canvas>
+            </div>
+          </div>
+
+          <div class="card" id="entities-sec">
+            <div class="card-hd"><h3>Entity Exposure & Audit Summary</h3><span class="tag">Top Counterparties</span></div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Entity</th>
+                  <th>Primary Type</th>
+                  <th class="num">Open Balance (BRL)</th>
+                  <th class="num">Invoices</th>
+                  <th>Audit Priority</th>
+                </tr>
+              </thead>
+              <tbody id="entityTableBody">
+                <tr><td>Alfa Ltda</td><td>AP / AR</td><td class="num">R$ 64,120</td><td class="num">31</td><td><span class="pill-warn">Verify Timing</span></td></tr>
+                <tr><td>Beta Distribuidora</td><td>AP</td><td class="num">R$ 58,410</td><td class="num">30</td><td><span class="pill-bad">Due Control</span></td></tr>
+                <tr><td>Gama Ind</td><td>AP</td><td class="num">R$ 53,910</td><td class="num">29</td><td><span class="pill-warn">Check Delta</span></td></tr>
+                <tr><td>Cliente Kappa</td><td>AR</td><td class="num">R$ 48,839</td><td class="num">30</td><td><span class="pill-ok">Collections</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="col" id="notes-sec">
+          <div class="card">
+            <div class="card-hd"><h3>Key Insights</h3><span class="tag">Audit</span></div>
+            <ul class="insight-list" id="insightsList">
+              <li><strong>Outflow Heavy Position</strong>Open AP (R$ 148,759) is nearly double open AR (R$ 76,522), requiring weekly disbursement sequencing.</li>
+              <li><strong>Exception Queue (38 Items)</strong>30 unmatched invoices and 8 mismatches should be prioritized in <code>sql/kpis.sql</code> before close.</li>
+              <li><strong>Tolerance Window</strong>Matching uses ±3 days and ±R$ 1.00 tolerance; fees and tax rounding explain minor deltas.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="card-hd"><h3>Recommendations</h3><span class="tag">Action Plan</span></div>
+            <ul class="insight-list">
+              <li><strong>Bank Cutoff Review</strong>Investigate missing bank feeds for the 30 unmatched records prior to monthly sign-off.</li>
+              <li><strong>AR Acceleration</strong>Focus follow-ups on overdue receivables in the Overdue and 1-30d buckets.</li>
+              <li><strong>Portfolio Upgrade</strong>Capture a full-screen PNG at 1440px width and link it inside <code>README.md</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const BUCKETS = ["Overdue", "Due Today", "1-30d", "31-60d", "61-90d", "90d+"];
+    const fmtBRL = (n) => "R$ " + Math.round(n).toLocaleString("en-US");
+
+    let charts = {};
+    function renderCharts(data) {
+      Object.values(charts).forEach((c) => c && c.destroy());
+
+      charts.aging = new Chart(document.getElementById("agingChart"), {
+        type: "bar",
+        data: {
+          labels: BUCKETS,
+          datasets: [
+            { label: "AP (Payables)", data: data.apBuckets, backgroundColor: "#0b2d5c", borderRadius: 4 },
+            { label: "AR (Receivables)", data: data.arBuckets, backgroundColor: "#60a5fa", borderRadius: 4 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: "bottom" } }, scales: { y: { beginAtZero: true } } }
+      });
+
+      charts.status = new Chart(document.getElementById("statusChart"), {
+        type: "bar",
+        data: {
+          labels: ["Matched", "Unmatched", "Amount Mismatch"],
+          datasets: [{ data: [data.matched, data.unmatched, data.mismatch], backgroundColor: ["#15803d", "#d97706", "#dc2626"], borderRadius: 5 }]
+        },
+        options: { indexAxis: "y", responsive: true, maintainAspectRatio: true, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } }
+      });
+
+      charts.gap = new Chart(document.getElementById("gapChart"), {
+        type: "doughnut",
+        data: {
+          labels: ["Open AP", "Open AR"],
+          datasets: [{ data: [data.openAp, data.openAr], backgroundColor: ["#0b2d5c", "#1d63ed"] }]
+        },
+        options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: "bottom" } } }
+      });
+
+      charts.varChart = new Chart(document.getElementById("varChart"), {
+        type: "bar",
+        data: {
+          labels: ["Matched", "Mismatch", "Unmatched"],
+          datasets: [{ data: data.varByStatus, backgroundColor: ["#164b91", "#dc2626", "#94a3b8"], borderRadius: 4 }]
+        },
+        options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { display: false } } }
+      });
+
+      charts.paid = new Chart(document.getElementById("paidChart"), {
+        type: "pie",
+        data: {
+          labels: ["Open", "Paid"],
+          datasets: [{ data: [data.openCount, data.paidCount], backgroundColor: ["#f59e0b", "#15803d"] }]
+        },
+        options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: "bottom" } } }
+      });
+    }
+
+    const fallback = {
+      openAp: 148758.58, openAr: 76522.35, totalInv: 120,
+      matched: 82, unmatched: 30, mismatch: 8,
+      openCount: 42, paidCount: 78,
+      apBuckets: [38000, 4200, 45000, 31000, 19500, 11258],
+      arBuckets: [19000, 2100, 24000, 16500, 9200, 5722],
+      varByStatus: [0, 360, 0]
+    };
+
+    function parseCsv(url) {
+      return new Promise((resolve, reject) => {
+        Papa.parse(url, { download: true, header: true, dynamicTyping: true, skipEmptyLines: true,
+          complete: (res) => resolve(res.data), error: reject });
+      });
+    }
+
+    async function init() {
+      try {
+        const [inv, rec] = await Promise.all([
+          parseCsv("data/invoices_ap_ar.csv"),
+          parseCsv("data/reconciliation_output.csv")
+        ]);
+        if (!inv.length || !rec.length) throw new Error("Empty CSV");
+
+        const openRows = inv.filter((r) => Number(r.paid_flag) === 0);
+        const openAp = openRows.filter((r) => r.type === "AP").reduce((s, r) => s + Number(r.amount_brl || 0), 0);
+        const openAr = openRows.filter((r) => r.type === "AR").reduce((s, r) => s + Number(r.amount_brl || 0), 0);
+        const matched = rec.filter((r) => r.status === "Matched").length;
+        const unmatched = rec.filter((r) => r.status === "Unmatched").length;
+        const mismatch = rec.filter((r) => r.status === "Amount Mismatch").length;
+
+        const apBuckets = BUCKETS.map((b) => openRows.filter((r) => r.type === "AP" && r.aging_bucket === b).reduce((s, r) => s + Number(r.amount_brl || 0), 0));
+        const arBuckets = BUCKETS.map((b) => openRows.filter((r) => r.type === "AR" && r.aging_bucket === b).reduce((s, r) => s + Number(r.amount_brl || 0), 0));
+        const varByStatus = ["Matched", "Amount Mismatch", "Unmatched"].map((st) => Math.round(rec.filter((r) => r.status === st).reduce((s, r) => s + Math.abs(Number(r.diff || 0)), 0)));
+
+        document.getElementById("kpiAp").textContent = fmtBRL(openAp);
+        document.getElementById("kpiAr").textContent = fmtBRL(openAr);
+        document.getElementById("kpiMatchRate").textContent = ((matched / rec.length) * 100).toFixed(1) + "%";
+        document.getElementById("kpiMatchSub").textContent = `${matched} of ${rec.length} invoices`;
+        document.getElementById("kpiUnmatched").textContent = unmatched;
+        document.getElementById("kpiMismatch").textContent = mismatch;
+        document.getElementById("dataSourceNote").innerHTML = "<strong>Live CSV Mode:</strong> Auto-loaded from <code>data/invoices_ap_ar.csv</code> &amp; <code>data/reconciliation_output.csv</code>.";
+
+        const byEntity = {};
+        inv.forEach((r) => {
+          const k = r.entity || "Unknown";
+          if (!byEntity[k]) byEntity[k] = { open: 0, count: 0, ap: 0, ar: 0 };
+          byEntity[k].count += 1;
+          if (Number(r.paid_flag) === 0) byEntity[k].open += Number(r.amount_brl || 0);
+          if (r.type === "AP") byEntity[k].ap += 1; else byEntity[k].ar += 1;
+        });
+        const rowsHtml = Object.entries(byEntity).sort((a, b) => b[1].open - a[1].open).map(([name, d]) => {
+          const typeLbl = d.ap && d.ar ? "AP / AR" : d.ap ? "AP" : "AR";
+          const pill = d.open > 45000 ? '<span class="pill-bad">High Exposure</span>' : '<span class="pill-ok">Monitor</span>';
+          return `<tr><td>${name}</td><td>${typeLbl}</td><td class="num">${fmtBRL(d.open)}</td><td class="num">${d.count}</td><td>${pill}</td></tr>`;
+        }).join("");
+        document.getElementById("entityTableBody").innerHTML = rowsHtml;
+
+        renderCharts({ openAp, openAr, matched, unmatched, mismatch, openCount: openRows.length, paidCount: inv.length - openRows.length, apBuckets, arBuckets, varByStatus });
+      } catch (_) {
+        renderCharts(fallback);
+      }
+    }
+    init();
+  </script>
+</body>
+</html>
