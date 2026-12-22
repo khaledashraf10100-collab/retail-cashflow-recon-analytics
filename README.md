@@ -2,8 +2,9 @@
 
 End-to-end analytics demo built with **synthetic/dummy retail data** to monitor accounts payable/receivable (AP/AR) aging, bank reconciliation accuracy, and landed-cost margin leakage.
 
-> **Disclaimer:** All vendor names, customer names, invoices, bank statements, and tax examples in this repository are fictional demo data created for portfolio presentation.
-
+> **Disclaimer:** All vendor names, customer names, invoices, bank statements, and tax examples in this repository are fictional demo data created for portfolio
+presentation.
+![Executive Dashboard](executive_dashboard.jpeg)
 ## Business Problem
 Retail finance and tax/ops teams often lose time and margin due to:
 - Manual tracking of installment due dates (*boletos*) and open AP/AR balances.
